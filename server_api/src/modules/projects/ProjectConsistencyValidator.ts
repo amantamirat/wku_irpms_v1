@@ -9,7 +9,7 @@ interface ProjectAllocation {
 
 interface PhaseAllocation {
     _id?: string | mongoose.Types.ObjectId;
-    project?: string| mongoose.Types.ObjectId;
+    project?: string | mongoose.Types.ObjectId;
     order?: number;
     budget?: number;
     duration?: number;
@@ -61,8 +61,8 @@ export class ProjectConsistencyValidator {
         const end = this.getDate(endDate);
 
         if (
-           // !Number.isFinite(start) ||
-           // !Number.isFinite(end) ||
+            // !Number.isFinite(start) ||
+            // !Number.isFinite(end) ||
             end < start
         ) {
             throw new AppError(
@@ -139,11 +139,7 @@ export class ProjectConsistencyValidator {
     ): number {
 
         return phases.reduce(
-            (total, phase) =>
-                total + this.validateNonNegative(
-                    phase.duration,
-                    "Phase duration"
-                ),
+            (total, phase) => total + Math.max(phase.duration ?? 0, 0),
             0
         );
     }
