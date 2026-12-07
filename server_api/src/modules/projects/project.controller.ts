@@ -101,8 +101,9 @@ export class ProjectController {
 
   apply = async (req: AuthenticatedRequest, res: Response) => {
     try {
+      
       if (!req.auth) {
-        throw new AppError(ERROR_CODES.UNAUTHORIZED);
+        throw new AppError(ERROR_CODES.UNAUTHORIZED, "FROM CONTROLLER");
       }
 
       if (!req.file) {
