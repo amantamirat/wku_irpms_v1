@@ -826,6 +826,7 @@ export class ProjectService {
                     call: id,
                     grant: String(callDoc.grant),
                     calendar: String(callDoc.calendar),
+                    organization:String(grantDoc.organization)
                 },
                 userId
             );

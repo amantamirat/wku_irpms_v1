@@ -1,6 +1,7 @@
 ///report/report.types.ts
 
 import { FundingSource } from "../../grants/models/grant.model";
+import { CollaboratorStatus } from "../../projects/collaborators/models/collaborator.model";
 
 export interface IReportFilter {
   dateFrom?: Date;
@@ -72,6 +73,61 @@ export interface IReviewersReport {
 }
 
 
+
+
+export interface ICollaboratorReport {
+  // Overall collaboration statistics
+  totalCollaborations: number;
+  totalCollaborators: number;
+  projectsWithCollaborators: number;
+  projectsWithoutCollaborators: number;
+
+  // Collaboration status
+  pendingCollaborations: number;
+  verifiedCollaborations: number;
+  declinedCollaborations: number;
+
+  // Collaboration roles (unique members)
+  leadCollaborators: number;
+  coInvestigators: number;
+
+  // Participation averages
+  averageCollaboratorsPerProject: number;
+  averageProjectsPerCollaborator: number;
+
+  // Status breakdown
+  byStatus: {
+    status: CollaboratorStatus;
+    count: number;
+  }[];
+
+  // Role breakdown
+  byRole: {
+    role: string;
+    count: number;
+  }[];
+
+  // Institutional breakdown
+  byCollege: {
+    college: string;
+    count: number;
+  }[];
+
+  byDepartment: {
+    department: string;
+    count: number;
+  }[];
+
+  // Project breakdown
+  byProject: {
+    project: string;
+    count: number;
+  }[];
+}
+
+
+
+
 export interface IResearcherReport {
   totalResearchers: number;
 
@@ -105,6 +161,9 @@ export interface IResearcherReport {
     count: number;
   }[];
 }
+
+
+
 
 
 export interface IDepartmentReport {

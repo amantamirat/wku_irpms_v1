@@ -25,6 +25,7 @@ import { ReportFilterPanel } from './components/ReportFilterPanel';
 import { VerificationWidget } from './components/VerificationWidget';
 import { useAuth } from '@/contexts/auth-context';
 import { ResearcherWidget } from './components/ResearcherWidget';
+import { CollaboratorWidget } from './components/CollaboratorWidget';
 
 type ReportType =
   | 'departments'
@@ -34,7 +35,8 @@ type ReportType =
   | 'evaluations'
   | 'verifications'
   | 'financial'
-  | 'researchers';
+  | 'researchers'
+  | 'collaborators';
 
 const REPORT_OPTIONS: {
   label: string;
@@ -87,6 +89,12 @@ const REPORT_OPTIONS: {
     {
       label: 'Researchers',
       value: 'researchers',
+      icon: 'pi pi-users',
+      permission: 'report:researcher',
+    },
+    {
+      label: 'Collaboration',
+      value: 'collaborators',
       icon: 'pi pi-users',
       permission: 'report:researcher',
     },
@@ -262,6 +270,9 @@ export default function ReportsPage() {
           case 'researchers':
             data = await ReportApi.getResercherReport(appliedFilter);
             break;
+          case 'collaborators':
+            data = await ReportApi.getCollaboratorsReport(appliedFilter);
+            break;
         }
 
         if (!cancelled) {
@@ -406,9 +417,14 @@ export default function ReportsPage() {
               <FinancialWidget data={reportData} />}
 
             {selectedReport === 'researchers' &&
-            
+
               <ResearcherWidget data={reportData} loading={loading} />
-              }
+            }
+
+            {selectedReport === 'collaborators' &&
+
+              <CollaboratorWidget data={reportData} loading={loading} />
+            }
 
           </div>
         </>

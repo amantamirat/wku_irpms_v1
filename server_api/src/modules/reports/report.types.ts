@@ -2,6 +2,7 @@
 
 import mongoose from "mongoose";
 import { FundingSource } from "../grants/grant.model";
+import { CollaboratorStatus } from "../projects/collaborators/collaborator.model";
 
 
 export interface IReportFilter {
@@ -12,11 +13,11 @@ export interface IReportFilter {
     call?: mongoose.Types.ObjectId;
     stage?: mongoose.Types.ObjectId;
 
-    workspace?: mongoose.Types.ObjectId;
-    organization?: mongoose.Types.ObjectId;
+    workspace?: mongoose.Types.ObjectId;//users organization
+    organization?: mongoose.Types.ObjectId; //funder usually grant.organization
     calendar?: mongoose.Types.ObjectId;
 
-    fundingSource?: FundingSource;
+    fundingSource?: FundingSource;//internal or extranl Grant.source
 }
 
 
@@ -28,6 +29,15 @@ export interface IDashboardReport {
     departments: IDepartmentReport[];
 }
 
+
+/**
+ * Represents a portfolio report containing summary statistics
+ * of projects across different lifecycle stages and statuses.
+ *
+ * Includes the total number of projects, as well as counts of
+ * draft, approved, refused, granted, completed, terminated,
+ * and verified projects.
+ */
 export interface IPortfolioReport {
     totalProjects: number;
     draftProjects: number;
@@ -142,6 +152,59 @@ export interface IResearcherReport {
         count: number;
     }[];
 }
+
+
+
+export interface ICollaboratorReport {
+    // Overall collaboration statistics
+    totalCollaborations: number;
+    totalCollaborators: number;
+    projectsWithCollaborators: number;
+    projectsWithoutCollaborators: number;
+
+    // Collaboration status
+    pendingCollaborations: number;
+    verifiedCollaborations: number;
+    declinedCollaborations: number;
+
+    // Collaboration roles (unique members)
+    leadCollaborators: number;
+    coInvestigators: number;
+
+    // Participation averages
+    averageCollaboratorsPerProject: number;
+    averageProjectsPerCollaborator: number;
+
+    // Status breakdown
+    byStatus: {
+        status: CollaboratorStatus;
+        count: number;
+    }[];
+
+    // Role breakdown
+    byRole: {
+        role: string;
+        count: number;
+    }[];
+
+    // Institutional breakdown
+    byCollege: {
+        college: string;
+        count: number;
+    }[];
+
+    byDepartment: {
+        department: string;
+        count: number;
+    }[];
+
+    // Project breakdown
+    byProject: {
+        project: string;
+        count: number;
+    }[];
+}
+
 
 /*
 export interface ICollaboratorReport {

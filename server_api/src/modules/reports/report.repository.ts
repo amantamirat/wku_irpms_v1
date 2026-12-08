@@ -6,7 +6,7 @@ import { Phase, PhaseStatus } from "../projects/phase/phase.model";
 import { Project, ProjectStatus } from "../projects/project.model";
 import { Reviewer } from "../reviewers/reviewer.model";
 import { ReviewerStatus } from "../reviewers/reviewer.state-machine";
-import { IDashboardReport, IDepartmentReport, IReportFilter, IResearcherReport, IVerificationReport } from "./report.types";
+import { IApplicationReport, ICollaboratorReport, IDashboardReport, IDepartmentReport, IPortfolioReport, IReportFilter, IResearcherReport, IVerificationReport } from "./report.types";
 import mongoose from "mongoose";
 import { Organization } from "../organization/organization.model";
 import User, { Gender } from "../users/user.model";
@@ -112,119 +112,37 @@ export class ReportRepository {
         };
     }
 
-    async getPortfolio(
-        projectMatch: Record<string, any>
-    ) {
-        const [result] = await Project.aggregate([
-            {
-                $match: projectMatch
-            },
+    async getPortfolio(filter: IReportFilter): Promise<IPortfolioReport> {
+        const statuses = Object.values(ProjectStatus);
 
+        const statusCounts = Object.fromEntries(
+            statuses.map(status => [
+                `${status}Projects`,
+                { $sum: { $cond: [{ $eq: ["$status", status] }, 1, 0] } }
+            ])
+        );
+
+        const [result] = await Project.aggregate<IPortfolioReport>([
+            { $match: buildProjectMatch(filter) },
             {
                 $group: {
                     _id: null,
-
-                    totalProjects: {
-                        $sum: 1
-                    },
-
-                    draftProjects: {
-                        $sum: {
-                            $cond: [
-                                { $eq: ["$status", ProjectStatus.draft] },
-                                1,
-                                0
-                            ]
-                        }
-                    },
-
-                    approvedProjects: {
-                        $sum: {
-                            $cond: [
-                                { $eq: ["$status", ProjectStatus.approved] },
-                                1,
-                                0
-                            ]
-                        }
-                    },
-
-                    refusedProjects: {
-                        $sum: {
-                            $cond: [
-                                { $eq: ["$status", ProjectStatus.refused] },
-                                1,
-                                0
-                            ]
-                        }
-                    },
-
-                    grantedProjects: {
-                        $sum: {
-                            $cond: [
-                                { $eq: ["$status", ProjectStatus.granted] },
-                                1,
-                                0
-                            ]
-                        }
-                    },
-
-                    completedProjects: {
-                        $sum: {
-                            $cond: [
-                                { $eq: ["$status", ProjectStatus.completed] },
-                                1,
-                                0
-                            ]
-                        }
-                    },
-                    terminatedProjects: {
-                        $sum: {
-                            $cond: [
-                                { $eq: ["$status", ProjectStatus.terminated] },
-                                1,
-                                0
-                            ]
-                        }
-                    },
-                    verifiedProjects: {
-                        $sum: {
-                            $cond: [
-                                { $eq: ["$status", ProjectStatus.verified] },
-                                1,
-                                0
-                            ]
-                        }
-                    },
+                    totalProjects: { $sum: 1 },
+                    ...statusCounts
                 }
             },
-
-            {
-                $project: {
-                    _id: 0,
-                    totalProjects: 1,
-                    draftProjects: 1,
-                    approvedProjects: 1,
-                    refusedProjects: 1,
-                    grantedProjects: 1,
-                    completedProjects: 1,
-                    terminatedProjects: 1,
-                    verifiedProjects: 1,
-                }
-            }
+            { $project: { _id: 0 } }
         ]);
 
-        return result ?? {
+        const emptyReport = {
             totalProjects: 0,
-            draftProjects: 0,
-            approvedProjects: 0,
-            refusedProjects: 0,
-            grantedProjects: 0,
-            completedProjects: 0,
-            terminatedProjects: 0
-        };
+            ...Object.fromEntries(statuses.map(status => [`${status}Projects`, 0]))
+        } as unknown as IPortfolioReport;
+
+        return result ?? emptyReport;
     }
 
-    async getApplications(filter: IReportFilter) {
+    async getApplications(filter: IReportFilter): Promise<IApplicationReport> {
         const projectIds = await Project
             .find(buildProjectMatch(filter))
             .select("_id")
@@ -1127,9 +1045,6 @@ export class ReportRepository {
     }
 
 
-
-
-
     async getResearcherReport(
         projectMatch: Record<string, any>
     ): Promise<IResearcherReport> {
@@ -1467,6 +1382,388 @@ export class ReportRepository {
                     specialization,
                     count
                 }))
+                .sort((a, b) => b.count - a.count)
+        };
+    }
+
+
+
+    async getCollaboratorReport(
+        projectMatch: Record<string, any>
+    ): Promise<ICollaboratorReport> {
+
+        const UNASSIGNED = "unassigned";
+
+        const emptyResult: ICollaboratorReport = {
+            totalCollaborations: 0,
+            totalCollaborators: 0,
+
+            projectsWithCollaborators: 0,
+            projectsWithoutCollaborators: 0,
+
+            pendingCollaborations: 0,
+            verifiedCollaborations: 0,
+            declinedCollaborations: 0,
+
+            leadCollaborators: 0,
+            coInvestigators: 0,
+
+            averageCollaboratorsPerProject: 0,
+            averageProjectsPerCollaborator: 0,
+
+            byStatus: [],
+            byRole: [],
+            byCollege: [],
+            byDepartment: [],
+            byProject: []
+        };
+
+        // 1. Fetch projects matching report filters.
+        const projects = await Project.find(projectMatch)
+            .select("_id title")
+            .lean();
+
+        if (!projects.length) {
+            return emptyResult;
+        }
+
+        const projectIds = projects.map(project => project._id);
+
+        const projectMap = new Map(
+            projects.map(project => [
+                project._id.toString(),
+                project
+            ])
+        );
+
+        // 2. Fetch ALL collaborations, regardless of status.
+        const collaborations = await Collaborator.find({
+            project: { $in: projectIds }
+        })
+            .select("project member role isLeadPI status")
+            .lean();
+
+        if (!collaborations.length) {
+            return {
+                ...emptyResult,
+                projectsWithoutCollaborators: projects.length
+            };
+        }
+
+        // 3. Collect unique member IDs.
+        // member can be an ObjectId or a populated User object.
+        const getMemberId = (member: any): string | null => {
+            if (!member) return null;
+
+            const id = member._id ?? member;
+
+            return id?.toString?.() ?? null;
+        };
+
+        const memberIds = [
+            ...new Set(
+                collaborations
+                    .map(c => getMemberId(c.member))
+                    .filter((id): id is string => !!id)
+            )
+        ];
+
+        // 4. Fetch member workspace information.
+        const members = memberIds.length
+            ? await User.find({
+                _id: {
+                    $in: memberIds.map(
+                        id => new mongoose.Types.ObjectId(id)
+                    )
+                }
+            })
+                .select("_id workspace")
+                .lean()
+            : [];
+
+        const memberMap = new Map(
+            members.map(member => [
+                member._id.toString(),
+                member
+            ])
+        );
+
+        // 5. Fetch departments and their parent colleges.
+        const departments = await Organization.find({
+            type: Unit.department
+        })
+            .select("_id name parent")
+            .lean();
+
+        const departmentMap = new Map(
+            departments.map((department: any) => [
+                department._id.toString(),
+                department
+            ])
+        );
+
+        // 6. Prepare statistics.
+        const statusCounts = new Map<CollaboratorStatus, number>([
+            [CollaboratorStatus.pending, 0],
+            [CollaboratorStatus.verified, 0],
+            [CollaboratorStatus.declined, 0]
+        ]);
+
+        const roleCounts = new Map<string, number>();
+
+        const collegeCounts = new Map<string, number>();
+        const departmentCounts = new Map<string, number>();
+        const projectCounts = new Map<string, number>();
+
+        // Unique collaborators.
+        const uniqueCollaborators = new Set<string>();
+
+        // Unique lead PIs and co-investigators.
+        const leadCollaborators = new Set<string>();
+        const coInvestigators = new Set<string>();
+
+        // Member -> unique projects.
+        const collaboratorProjects = new Map<string, Set<string>>();
+
+        // Projects having at least one collaborator record.
+        const projectsWithCollaborators = new Set<string>();
+
+        // 7. Process collaboration records.
+        for (const collaboration of collaborations) {
+
+            const projectId = collaboration.project.toString();
+            const memberId = getMemberId(collaboration.member);
+
+            // Status statistics.
+            statusCounts.set(
+                collaboration.status,
+                (statusCounts.get(collaboration.status) ?? 0) + 1
+            );
+
+            // Role statistics.
+            const role = collaboration.role || "Unassigned";
+
+            roleCounts.set(
+                role,
+                (roleCounts.get(role) ?? 0) + 1
+            );
+
+            // Project statistics.
+            projectsWithCollaborators.add(projectId);
+
+            projectCounts.set(
+                projectId,
+                (projectCounts.get(projectId) ?? 0) + 1
+            );
+
+            if (!memberId) continue;
+
+            // Unique collaborator statistics.
+            uniqueCollaborators.add(memberId);
+
+            // Lead PI / co-investigator statistics.
+            if (collaboration.isLeadPI) {
+                leadCollaborators.add(memberId);
+            } else {
+                coInvestigators.add(memberId);
+            }
+
+            // Track unique projects per collaborator.
+            if (!collaboratorProjects.has(memberId)) {
+                collaboratorProjects.set(memberId, new Set());
+            }
+
+            collaboratorProjects.get(memberId)!.add(projectId);
+
+            // Institutional statistics.
+            const member = memberMap.get(memberId);
+
+            if (!member?.workspace) {
+                collegeCounts.set(
+                    UNASSIGNED,
+                    (collegeCounts.get(UNASSIGNED) ?? 0) + 1
+                );
+
+                departmentCounts.set(
+                    UNASSIGNED,
+                    (departmentCounts.get(UNASSIGNED) ?? 0) + 1
+                );
+
+                continue;
+            }
+
+            const departmentId = member.workspace.toString();
+
+            const department = departmentMap.get(departmentId);
+
+            if (!department) {
+                departmentCounts.set(
+                    UNASSIGNED,
+                    (departmentCounts.get(UNASSIGNED) ?? 0) + 1
+                );
+
+                collegeCounts.set(
+                    UNASSIGNED,
+                    (collegeCounts.get(UNASSIGNED) ?? 0) + 1
+                );
+
+                continue;
+            }
+
+            // Count collaborations by department.
+            departmentCounts.set(
+                departmentId,
+                (departmentCounts.get(departmentId) ?? 0) + 1
+            );
+
+            // Count collaborations by parent college.
+            const collegeId = department.parent
+                ? department.parent.toString()
+                : UNASSIGNED;
+
+            collegeCounts.set(
+                collegeId,
+                (collegeCounts.get(collegeId) ?? 0) + 1
+            );
+        }
+
+        // 8. Resolve college names.
+        const collegeIds = [
+            ...collegeCounts.keys()
+        ]
+            .filter(id => id !== UNASSIGNED)
+            .map(id => new mongoose.Types.ObjectId(id));
+
+        const colleges = collegeIds.length
+            ? await Organization.find({
+                _id: { $in: collegeIds }
+            })
+                .select("_id name")
+                .lean()
+            : [];
+
+        const collegeMap = new Map(
+            colleges.map(college => [
+                college._id.toString(),
+                college.name
+            ])
+        );
+
+        // 9. Calculate averages.
+        const totalCollaborations = collaborations.length;
+        const totalCollaborators = uniqueCollaborators.size;
+
+        // Unique member-project participations.
+        const totalProjectParticipations = [
+            ...collaboratorProjects.values()
+        ].reduce(
+            (total, projectSet) => total + projectSet.size,
+            0
+        );
+
+        const averageCollaboratorsPerProject =
+            projects.length > 0
+                ? Number(
+                    (
+                        totalCollaborations / projects.length
+                    ).toFixed(2)
+                )
+                : 0;
+
+        const averageProjectsPerCollaborator =
+            totalCollaborators > 0
+                ? Number(
+                    (
+                        totalProjectParticipations /
+                        totalCollaborators
+                    ).toFixed(2)
+                )
+                : 0;
+
+        // 10. Return collaboration report.
+        return {
+            totalCollaborations,
+
+            totalCollaborators,
+
+            projectsWithCollaborators:
+                projectsWithCollaborators.size,
+
+            projectsWithoutCollaborators:
+                projects.length - projectsWithCollaborators.size,
+
+            pendingCollaborations:
+                statusCounts.get(CollaboratorStatus.pending) ?? 0,
+
+            verifiedCollaborations:
+                statusCounts.get(CollaboratorStatus.verified) ?? 0,
+
+            declinedCollaborations:
+                statusCounts.get(CollaboratorStatus.declined) ?? 0,
+
+            leadCollaborators:
+                leadCollaborators.size,
+
+            coInvestigators:
+                coInvestigators.size,
+
+            averageCollaboratorsPerProject,
+
+            averageProjectsPerCollaborator,
+
+            byStatus: [
+                ...statusCounts.entries()
+            ].map(([status, count]) => ({
+                status,
+                count
+            })),
+
+            byRole: [
+                ...roleCounts.entries()
+            ]
+                .map(([role, count]) => ({
+                    role,
+                    count
+                }))
+                .sort((a, b) => b.count - a.count),
+
+            byCollege: [
+                ...collegeCounts.entries()
+            ]
+                .map(([collegeId, count]) => ({
+                    college:
+                        collegeId === UNASSIGNED
+                            ? "Unassigned"
+                            : collegeMap.get(collegeId) ?? "Unknown",
+                    count
+                }))
+                .sort((a, b) => b.count - a.count),
+
+            byDepartment: [
+                ...departmentCounts.entries()
+            ]
+                .map(([departmentId, count]) => ({
+                    department:
+                        departmentId === UNASSIGNED
+                            ? "Unassigned"
+                            : departmentMap.get(departmentId)?.name ?? "Unknown",
+                    count
+                }))
+                .sort((a, b) => b.count - a.count),
+
+            byProject: [
+                ...projectCounts.entries()
+            ]
+                .map(([projectId, count]) => {
+                    const project = projectMap.get(projectId);
+
+                    return {
+                        project:
+                            project?.title ??
+                            projectId,
+                        count
+                    };
+                })
                 .sort((a, b) => b.count - a.count)
         };
     }

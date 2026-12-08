@@ -101,4 +101,12 @@ router.get(
     controller.getResercherReport
 );
 
+router.get(
+    "/collaborators",
+    checkPermission([
+        PERMISSIONS.REPORT.RESEARCHER
+    ]),
+    controller.getCollaboratorReport
+);
+
 export default router;

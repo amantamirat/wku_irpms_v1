@@ -1,5 +1,5 @@
 import { ApiClient } from "@/api/ApiClient";
-import { IReportFilter, IDashboardReport, IPortfolioReport, IApplicationReport, IReviewersReport, IVerificationReport, IFinancialReport, IDirectorateFinancialReport, IDepartmentReport, IResearcherReport } from "../models/report.types";
+import { IReportFilter, IDashboardReport, IPortfolioReport, IApplicationReport, IReviewersReport, IVerificationReport, IFinancialReport, IDirectorateFinancialReport, IDepartmentReport, IResearcherReport, ICollaboratorReport } from "../models/report.types";
 
 
 const ENDPOINT = "/reports";
@@ -60,6 +60,15 @@ export const ReportApi = {
     const data = await ApiClient.get(`${ENDPOINT}/researcher`, filter);
     //console.log("RESEARCHER REPORT", data);
     return data as IResearcherReport;
+  },
+
+  /**
+   * Get researchers report
+   */
+  async getCollaboratorsReport(filter?: IReportFilter): Promise<ICollaboratorReport> {
+    const data = await ApiClient.get(`${ENDPOINT}/collaborators`, filter);
+    //console.log("RESEARCHER REPORT", data);
+    return data as ICollaboratorReport;
   },
 
   ////////////

@@ -269,7 +269,26 @@ export class ReportController {
     };
 
 
-     getResercherReport = async (
+    getCollaboratorReport = async (
+        req: Request,
+        res: Response
+    ) => {
+
+        const report =
+            await this.reportService.getCollaboratorReport(
+                this.buildFilter(req)
+            );
+
+        successResponse(
+            res,
+            200,
+            "Collaborator report fetched successfully",
+            report
+        );
+    };
+
+
+    getResercherReport = async (
         req: Request,
         res: Response
     ) => {

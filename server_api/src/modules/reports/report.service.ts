@@ -18,8 +18,7 @@ export class ReportService {
     }
 
     async getPortfolio(filter: IReportFilter) {
-        const projectMatch = buildProjectMatch(filter);
-        return this.repository.getPortfolio(projectMatch);
+        return this.repository.getPortfolio(filter);
     }
 
     async getApplications(filter: IReportFilter) {
@@ -55,6 +54,11 @@ export class ReportService {
     /////////////////////////////////////////////////
     async getPhases(filter: IReportFilter) {
         return this.repository.getPhases(filter);
+    }
+
+    async getCollaboratorReport(filter: IReportFilter) {
+        const projectMatch = buildProjectMatch(filter);
+        return this.repository.getCollaboratorReport(projectMatch);
     }
 
     async getResercherReport(filter: IReportFilter) {
